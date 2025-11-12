@@ -1,9 +1,9 @@
 import { supabase } from '@/integrations/supabase/client';
 import type { Database } from '@/integrations/supabase/types';
 
-type Checkin = Database['public']['Tables']['checkin']['Row'];
-type CheckinInsert = Database['public']['Tables']['checkin']['Insert'];
-type CheckinUpdate = Database['public']['Tables']['checkin']['Update'];
+export type Checkin = Database['public']['Tables']['checkin']['Row'];
+export type CheckinInsert = Database['public']['Tables']['checkin']['Insert'];
+export type CheckinUpdate = Database['public']['Tables']['checkin']['Update'];
 
 export interface CheckinWithPatient extends Checkin {
   patient?: {
@@ -13,20 +13,59 @@ export interface CheckinWithPatient extends Checkin {
   };
 }
 
+// Helper para pegar workspace_id do usuário logado
+async function getCurrentWorkspaceId(): Promise<string> {
+  console.log('🔍 getCurrentWorkspaceId - Buscando usuário...');
+  const { data: { user } } = await supabase.auth.getUser();
+  
+  if (!user) {
+    console.error('❌ getCurrentWorkspaceId - Usuário não autenticado');
+    throw new Error('Usuário não autenticado');
+  }
+  
+  console.log('✅ getCurrentWorkspaceId - Usuário:', user.email, '|', user.id);
+
+  const { data: member, error } = await supabase
+    .from('workspace_members')
+    .select('workspace_id')
+    .eq('user_id', user.id)
+    .single();
+
+  if (error || !member) {
+    console.error('❌ getCurrentWorkspaceId - Erro ao buscar workspace_member:', error);
+    throw new Error('Workspace não encontrado para o usuário');
+  }
+
+  console.log('✅ getCurrentWorkspaceId - workspace_id:', member.workspace_id);
+  return member.workspace_id;
+}
+
 export const checkinService = {
   // Buscar todos os checkins
   async getAll(): Promise<Checkin[]> {
+    console.log('🔍 checkinService.getAll - Iniciando...');
+    const workspaceId = await getCurrentWorkspaceId();
+    console.log('🔍 checkinService.getAll - workspace_id:', workspaceId);
+    
     const { data, error } = await supabase
       .from('checkin')
       .select('*')
+      .eq('workspace_id', workspaceId)  // ✅ FILTRO ADICIONADO!
       .order('data_checkin', { ascending: false });
     
-    if (error) throw error;
+    if (error) {
+      console.error('❌ checkinService.getAll - Erro:', error);
+      throw error;
+    }
+    
+    console.log('✅ checkinService.getAll - Retornando', data?.length || 0, 'checkins');
     return data || [];
   },
 
   // Buscar checkins com dados do paciente (usando telefone)
   async getAllWithPatient(): Promise<CheckinWithPatient[]> {
+    const workspaceId = await getCurrentWorkspaceId();
+    
     const { data, error } = await supabase
       .from('checkin')
       .select(`
@@ -39,6 +78,7 @@ export const checkinService = {
           plano
         )
       `)
+      .eq('workspace_id', workspaceId)  // ✅ FILTRO ADICIONADO!
       .order('data_checkin', { ascending: false });
     
     if (error) throw error;
@@ -47,9 +87,12 @@ export const checkinService = {
 
   // Buscar checkins por telefone do paciente
   async getByPhone(telefone: string): Promise<Checkin[]> {
+    const workspaceId = await getCurrentWorkspaceId();
+    
     const { data, error } = await supabase
       .from('checkin')
       .select('*')
+      .eq('workspace_id', workspaceId)  // ✅ FILTRO ADICIONADO!
       .eq('telefone', telefone)
       .order('data_checkin', { ascending: false });
     
@@ -59,9 +102,12 @@ export const checkinService = {
 
   // Buscar checkin específico por telefone e mês/ano
   async getByPhoneAndMonth(telefone: string, mesAno: string): Promise<Checkin | null> {
+    const workspaceId = await getCurrentWorkspaceId();
+    
     const { data, error } = await supabase
       .from('checkin')
       .select('*')
+      .eq('workspace_id', workspaceId)  // ✅ FILTRO ADICIONADO!
       .eq('telefone', telefone)
       .eq('mes_ano', mesAno)
       .single();
@@ -72,8 +118,11 @@ export const checkinService = {
 
   // Criar novo checkin
   async create(checkin: CheckinInsert): Promise<Checkin> {
+    const workspaceId = await getCurrentWorkspaceId();
+    
     const checkinData = {
       ...checkin,
+      workspace_id: workspaceId,  // ✅ WORKSPACE_ID ADICIONADO!
       data_preenchimento: checkin.data_preenchimento || new Date().toISOString()
     };
     
@@ -89,10 +138,13 @@ export const checkinService = {
 
   // Atualizar checkin existente
   async update(id: string, updates: CheckinUpdate): Promise<Checkin> {
+    const workspaceId = await getCurrentWorkspaceId();
+    
     const { data, error } = await supabase
       .from('checkin')
       .update(updates)
       .eq('id', id)
+      .eq('workspace_id', workspaceId)  // ✅ FILTRO ADICIONADO!
       .select()
       .single();
     
@@ -102,15 +154,18 @@ export const checkinService = {
 
   // Upsert checkin (criar ou atualizar)
   async upsert(checkin: CheckinInsert): Promise<Checkin> {
+    const workspaceId = await getCurrentWorkspaceId();
+    
     const checkinData = {
       ...checkin,
+      workspace_id: workspaceId,  // ✅ WORKSPACE_ID ADICIONADO!
       data_preenchimento: checkin.data_preenchimento || new Date().toISOString()
     };
     
     const { data, error } = await supabase
       .from('checkin')
       .upsert(checkinData, { 
-        onConflict: 'telefone,mes_ano',
+        onConflict: 'telefone,mes_ano,workspace_id',  // ✅ WORKSPACE_ID NO CONFLICT!
         ignoreDuplicates: false 
       })
       .select()
@@ -122,19 +177,25 @@ export const checkinService = {
 
   // Deletar checkin
   async delete(id: string): Promise<void> {
+    const workspaceId = await getCurrentWorkspaceId();
+    
     const { error } = await supabase
       .from('checkin')
       .delete()
-      .eq('id', id);
+      .eq('id', id)
+      .eq('workspace_id', workspaceId);  // ✅ FILTRO ADICIONADO!
     
     if (error) throw error;
   },
 
   // Buscar checkins por período
   async getByPeriod(startDate: string, endDate: string): Promise<Checkin[]> {
+    const workspaceId = await getCurrentWorkspaceId();
+    
     const { data, error } = await supabase
       .from('checkin')
       .select('*')
+      .eq('workspace_id', workspaceId)  // ✅ FILTRO ADICIONADO!
       .gte('data_checkin', startDate)
       .lte('data_checkin', endDate)
       .order('data_checkin', { ascending: false });
@@ -145,14 +206,17 @@ export const checkinService = {
 
   // Buscar checkins do mês atual
   async getCurrentMonth(): Promise<Checkin[]> {
+    const workspaceId = await getCurrentWorkspaceId();
+    
     const currentDate = new Date();
     const year = currentDate.getFullYear();
     const month = String(currentDate.getMonth() + 1).padStart(2, '0');
-    const mesAno = `${year}-${month}`;
+    const mesAno = `${month}/${year}`;  // Formato: "10/2025"
     
     const { data, error } = await supabase
       .from('checkin')
       .select('*')
+      .eq('workspace_id', workspaceId)  // ✅ FILTRO ADICIONADO!
       .eq('mes_ano', mesAno)
       .order('data_checkin', { ascending: false });
     
@@ -167,22 +231,31 @@ export const checkinService = {
     patientsWithCheckin: number;
     averageScore: number;
   }> {
+    const workspaceId = await getCurrentWorkspaceId();
+    
     // Total de checkins
     const { count: totalCheckins } = await supabase
       .from('checkin')
-      .select('*', { count: 'exact', head: true });
+      .select('*', { count: 'exact', head: true })
+      .eq('workspace_id', workspaceId);  // ✅ FILTRO ADICIONADO!
 
     // Checkins deste mês
-    const currentMonth = new Date().toISOString().slice(0, 7);
+    const currentDate = new Date();
+    const month = String(currentDate.getMonth() + 1).padStart(2, '0');
+    const year = currentDate.getFullYear();
+    const currentMonth = `${month}/${year}`;
+    
     const { count: checkinsThisMonth } = await supabase
       .from('checkin')
       .select('*', { count: 'exact', head: true })
+      .eq('workspace_id', workspaceId)  // ✅ FILTRO ADICIONADO!
       .eq('mes_ano', currentMonth);
 
     // Pacientes únicos com checkin
     const { data: uniquePatients } = await supabase
       .from('checkin')
       .select('telefone')
+      .eq('workspace_id', workspaceId)  // ✅ FILTRO ADICIONADO!
       .not('telefone', 'is', null);
     
     const patientsWithCheckin = new Set(uniquePatients?.map(p => p.telefone)).size;
@@ -191,6 +264,7 @@ export const checkinService = {
     const { data: scores } = await supabase
       .from('checkin')
       .select('total_pontuacao')
+      .eq('workspace_id', workspaceId)  // ✅ FILTRO ADICIONADO!
       .not('total_pontuacao', 'is', null);
     
     const averageScore = scores?.length 
@@ -207,9 +281,12 @@ export const checkinService = {
 
   // Buscar evolução de um paciente específico
   async getPatientEvolution(telefone: string, months: number = 12): Promise<Checkin[]> {
+    const workspaceId = await getCurrentWorkspaceId();
+    
     const { data, error } = await supabase
       .from('checkin')
       .select('*')
+      .eq('workspace_id', workspaceId)  // ✅ FILTRO ADICIONADO!
       .eq('telefone', telefone)
       .order('data_checkin', { ascending: true })
       .limit(months);
@@ -220,9 +297,12 @@ export const checkinService = {
 
   // Buscar checkins por data de preenchimento
   async getByFillDate(startDate: string, endDate: string): Promise<Checkin[]> {
+    const workspaceId = await getCurrentWorkspaceId();
+    
     const { data, error } = await supabase
       .from('checkin')
       .select('*')
+      .eq('workspace_id', workspaceId)  // ✅ FILTRO ADICIONADO!
       .gte('data_preenchimento', startDate)
       .lte('data_preenchimento', endDate)
       .order('data_preenchimento', { ascending: false });
@@ -233,13 +313,16 @@ export const checkinService = {
 
   // Buscar checkins preenchidos hoje
   async getFilledToday(): Promise<Checkin[]> {
+    const workspaceId = await getCurrentWorkspaceId();
+    
     const today = new Date().toISOString().split('T')[0];
     const { data, error } = await supabase
       .from('checkin')
       .select('*')
+      .eq('workspace_id', workspaceId)  // ✅ FILTRO ADICIONADO!
       .gte('data_preenchimento', `${today}T00:00:00`)
       .lte('data_preenchimento', `${today}T23:59:59`)
-      .order('data_preenchimento', { ascending: false });
+      .order('data_preenchimento', { ascending: false});
     
     if (error) throw error;
     return data || [];
@@ -247,12 +330,15 @@ export const checkinService = {
 
   // Buscar checkins preenchidos na última semana
   async getFilledLastWeek(): Promise<Checkin[]> {
+    const workspaceId = await getCurrentWorkspaceId();
+    
     const oneWeekAgo = new Date();
     oneWeekAgo.setDate(oneWeekAgo.getDate() - 7);
     
     const { data, error } = await supabase
       .from('checkin')
       .select('*')
+      .eq('workspace_id', workspaceId)  // ✅ FILTRO ADICIONADO!
       .gte('data_preenchimento', oneWeekAgo.toISOString())
       .order('data_preenchimento', { ascending: false });
     

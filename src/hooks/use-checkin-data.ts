@@ -1,18 +1,32 @@
 import { useState, useEffect } from 'react';
+import { useWorkspace } from '@/contexts/WorkspaceContext';
 import { checkinService, type Checkin, type CheckinWithPatient } from '@/lib/checkin-service';
 
 export function useCheckins() {
+  const { workspace } = useWorkspace();
   const [checkins, setCheckins] = useState<Checkin[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const fetchCheckins = async () => {
+    console.log('🔍 useCheckins - fetchCheckins chamado');
+    console.log('   workspace?.id:', workspace?.id);
+    
+    if (!workspace?.id) {
+      console.log('❌ useCheckins - Sem workspace, abortando');
+      setLoading(false);
+      return;
+    }
+    
     try {
       setLoading(true);
       setError(null);
+      console.log('🔍 useCheckins - Chamando checkinService.getAll()...');
       const data = await checkinService.getAll();
+      console.log('✅ useCheckins - Recebeu', data?.length || 0, 'checkins');
       setCheckins(data);
     } catch (err) {
+      console.error('❌ useCheckins - Erro:', err);
       setError(err instanceof Error ? err.message : 'Erro ao carregar checkins');
     } finally {
       setLoading(false);
@@ -21,17 +35,23 @@ export function useCheckins() {
 
   useEffect(() => {
     fetchCheckins();
-  }, []);
+  }, [workspace?.id]);
 
   return { checkins, loading, error, refetch: fetchCheckins };
 }
 
 export function useCheckinsWithPatient() {
+  const { workspace } = useWorkspace();
   const [checkins, setCheckins] = useState<CheckinWithPatient[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const fetchCheckins = async () => {
+    if (!workspace?.id) {
+      setLoading(false);
+      return;
+    }
+    
     try {
       setLoading(true);
       setError(null);
@@ -46,7 +66,7 @@ export function useCheckinsWithPatient() {
 
   useEffect(() => {
     fetchCheckins();
-  }, []);
+  }, [workspace?.id]);
 
   return { checkins, loading, error, refetch: fetchCheckins };
 }
@@ -79,11 +99,17 @@ export function usePatientCheckins(telefone: string) {
 }
 
 export function useCurrentMonthCheckins() {
+  const { workspace } = useWorkspace();
   const [checkins, setCheckins] = useState<Checkin[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const fetchCheckins = async () => {
+    if (!workspace?.id) {
+      setLoading(false);
+      return;
+    }
+    
     try {
       setLoading(true);
       setError(null);
@@ -98,12 +124,13 @@ export function useCurrentMonthCheckins() {
 
   useEffect(() => {
     fetchCheckins();
-  }, []);
+  }, [workspace?.id]);
 
   return { checkins, loading, error, refetch: fetchCheckins };
 }
 
 export function useCheckinStats() {
+  const { workspace } = useWorkspace();
   const [stats, setStats] = useState<{
     totalCheckins: number;
     checkinsThisMonth: number;
@@ -119,6 +146,11 @@ export function useCheckinStats() {
   const [error, setError] = useState<string | null>(null);
 
   const fetchStats = async () => {
+    if (!workspace?.id) {
+      setLoading(false);
+      return;
+    }
+    
     try {
       setLoading(true);
       setError(null);
@@ -133,7 +165,7 @@ export function useCheckinStats() {
 
   useEffect(() => {
     fetchStats();
-  }, []);
+  }, [workspace?.id]);
 
   return { stats, loading, error, refetch: fetchStats };
 }
@@ -193,11 +225,17 @@ export function useCheckinsByFillDate(startDate: string, endDate: string) {
 }
 
 export function useFilledTodayCheckins() {
+  const { workspace } = useWorkspace();
   const [checkins, setCheckins] = useState<Checkin[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const fetchCheckins = async () => {
+    if (!workspace?.id) {
+      setLoading(false);
+      return;
+    }
+    
     try {
       setLoading(true);
       setError(null);
@@ -212,17 +250,23 @@ export function useFilledTodayCheckins() {
 
   useEffect(() => {
     fetchCheckins();
-  }, []);
+  }, [workspace?.id]);
 
   return { checkins, loading, error, refetch: fetchCheckins };
 }
 
 export function useFilledLastWeekCheckins() {
+  const { workspace } = useWorkspace();
   const [checkins, setCheckins] = useState<Checkin[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const fetchCheckins = async () => {
+    if (!workspace?.id) {
+      setLoading(false);
+      return;
+    }
+    
     try {
       setLoading(true);
       setError(null);
@@ -237,7 +281,7 @@ export function useFilledLastWeekCheckins() {
 
   useEffect(() => {
     fetchCheckins();
-  }, []);
+  }, [workspace?.id]);
 
   return { checkins, loading, error, refetch: fetchCheckins };
 }
